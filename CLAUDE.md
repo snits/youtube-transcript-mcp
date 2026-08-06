@@ -12,12 +12,15 @@ This is a Model Context Protocol (MCP) server that provides reliable YouTube tra
 ```bash
 python3 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
+pip install -e ".[dev]"
 ```
 
 ### Testing
 ```bash
-# Test server startup
+# Run the test suite
+pytest
+
+# Test server startup (smoke test)
 python src/youtube_transcript_mcp/test_server.py
 
 # Manual testing with MCP integration
