@@ -10,10 +10,10 @@ Built using the proven youtube-transcript-api library.
 import asyncio
 import json
 import re
-import sys
 import tempfile
+import uuid
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
 from urllib.parse import urlparse, parse_qs
 
 from mcp.server.stdio import stdio_server
@@ -22,17 +22,15 @@ from mcp.types import (
     Tool,
     TextContent,
 )
-from pydantic import BaseModel
 
 from youtube_transcript_api import (
     YouTubeTranscriptApi,
     TranscriptsDisabled,
     VideoUnavailable,
     NoTranscriptFound,
-    NotTranslatable,
-    CookiePathInvalid,
-    TranslationLanguageNotAvailable,
 )
+
+VIDEO_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{11}$")
 
 
 def extract_video_id(url: str) -> str:
@@ -45,17 +43,21 @@ def extract_video_id(url: str) -> str:
     - VIDEO_ID (direct ID)
     """
     # If it's already just a video ID
-    if re.match(r"^[a-zA-Z0-9_-]{11}$", url):
+    if VIDEO_ID_RE.match(url):
         return url
 
     # Parse various YouTube URL formats
     parsed = urlparse(url)
 
+    candidate = None
     if parsed.hostname in ["www.youtube.com", "youtube.com"]:
         if parsed.path == "/watch":
-            return parse_qs(parsed.query).get("v", [None])[0]
+            candidate = parse_qs(parsed.query).get("v", [None])[0]
     elif parsed.hostname in ["youtu.be"]:
-        return parsed.path.lstrip("/")
+        candidate = parsed.path.lstrip("/")
+
+    if candidate and VIDEO_ID_RE.match(candidate):
+        return candidate
 
     # If we can't parse it, try to extract anything that looks like a video ID
     match = re.search(r"[a-zA-Z0-9_-]{11}", url)
@@ -63,24 +65,6 @@ def extract_video_id(url: str) -> str:
         return match.group(0)
 
     raise ValueError(f"Could not extract video ID from: {url}")
-
-
-class TranscriptInfo(BaseModel):
-    """Information about an available transcript."""
-
-    language_code: str
-    language: str
-    is_generated: bool
-    is_translatable: bool
-    translation_languages: List[str]
-
-
-class TranscriptSegment(BaseModel):
-    """A single transcript segment with text and timing."""
-
-    text: str
-    start: float
-    duration: float
 
 
 # Create the MCP server
@@ -199,8 +183,12 @@ async def get_transcript(arguments: Dict[str, Any]):
                 "segments": segments,
             }
 
-            # Write to temp file
-            temp_path = Path(tempfile.gettempdir()) / f"youtube-transcript-{video_id}.json"
+            # Write to temp file (unique suffix avoids clobbering a concurrent
+            # request for the same video_id)
+            temp_path = (
+                Path(tempfile.gettempdir())
+                / f"youtube-transcript-{video_id}-{uuid.uuid4().hex[:8]}.json"
+            )
             temp_path.write_text(json.dumps(response, indent=2))
 
             result_text = f"Successfully extracted transcript for video {video_id}\n"
