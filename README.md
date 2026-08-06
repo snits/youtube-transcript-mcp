@@ -8,7 +8,7 @@ A reliable Model Context Protocol server for extracting YouTube video transcript
 - List available transcript languages  
 - Support for auto-generated and manual transcripts
 - Proper error handling and debugging
-- Multiple output formats (JSON, plain text)
+- Full transcript saved to a temp file, with a text summary and preview returned inline
 
 ## Installation
 
