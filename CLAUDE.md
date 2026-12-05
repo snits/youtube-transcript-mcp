@@ -60,7 +60,7 @@ youtube-transcript-mcp  # runs the server
 ### Dependencies Architecture
 
 - `youtube-transcript-api==1.2.2` - Proven transcript extraction backend (trust score 8.9)
-- `mcp==1.1.2` - Model Context Protocol framework for LLM integration  
+- `mcp>=2.3.0,<3` - Model Context Protocol framework for LLM integration  
 - `pydantic==2.8.2` - Data validation and serialization
 
 ### MCP Integration Pattern

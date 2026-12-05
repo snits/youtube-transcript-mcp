@@ -13,12 +13,18 @@ import re
 import tempfile
 import uuid
 from pathlib import Path
-from typing import List, Dict, Any
+from typing import Dict, Any
 from urllib.parse import urlparse, parse_qs
 
+from mcp import MCPError
 from mcp.server.stdio import stdio_server
-from mcp.server import Server
+from mcp.server import Server, ServerRequestContext
 from mcp.types import (
+    INVALID_PARAMS,
+    CallToolRequestParams,
+    CallToolResult,
+    ListToolsResult,
+    PaginatedRequestParams,
     Tool,
     TextContent,
 )
@@ -29,6 +35,8 @@ from youtube_transcript_api import (
     VideoUnavailable,
     NoTranscriptFound,
 )
+
+from youtube_transcript_mcp import __version__
 
 VIDEO_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{11}$")
 
@@ -67,65 +75,79 @@ def extract_video_id(url: str) -> str:
     raise ValueError(f"Could not extract video ID from: {url}")
 
 
-# Create the MCP server
-server = Server("youtube-transcript-reliable")
+TOOLS = [
+    Tool(
+        name="get_transcript",
+        description="Extract transcript from a YouTube video. Handles various URL formats and provides detailed error messages. Full transcript is saved to a temp file to reduce context usage.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string",
+                    "description": "YouTube video URL or video ID (e.g., 'https://youtube.com/watch?v=abc123' or 'abc123')",
+                },
+                "lang": {
+                    "type": "string",
+                    "description": "Preferred language code (e.g., 'en', 'de', 'fr'). Defaults to 'en'.",
+                    "default": "en",
+                },
+                "preserve_formatting": {
+                    "type": "boolean",
+                    "description": "Keep HTML formatting tags like <i>, <b>. Defaults to false.",
+                    "default": False,
+                },
+            },
+            "required": ["url"],
+        },
+    ),
+    Tool(
+        name="list_transcripts",
+        description="List all available transcript languages for a YouTube video. Useful for debugging transcript availability.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string",
+                    "description": "YouTube video URL or video ID",
+                }
+            },
+            "required": ["url"],
+        },
+    ),
+]
 
 
-@server.list_tools()
-async def handle_list_tools() -> List[Tool]:
+async def handle_list_tools(
+    ctx: ServerRequestContext, params: PaginatedRequestParams | None
+) -> ListToolsResult:
     """List available tools."""
-    return [
-        Tool(
-            name="get_transcript",
-            description="Extract transcript from a YouTube video. Handles various URL formats and provides detailed error messages. Full transcript is saved to a temp file to reduce context usage.",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "url": {
-                        "type": "string",
-                        "description": "YouTube video URL or video ID (e.g., 'https://youtube.com/watch?v=abc123' or 'abc123')",
-                    },
-                    "lang": {
-                        "type": "string",
-                        "description": "Preferred language code (e.g., 'en', 'de', 'fr'). Defaults to 'en'.",
-                        "default": "en",
-                    },
-                    "preserve_formatting": {
-                        "type": "boolean",
-                        "description": "Keep HTML formatting tags like <i>, <b>. Defaults to false.",
-                        "default": False,
-                    },
-                },
-                "required": ["url"],
-            },
-        ),
-        Tool(
-            name="list_transcripts",
-            description="List all available transcript languages for a YouTube video. Useful for debugging transcript availability.",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "url": {
-                        "type": "string",
-                        "description": "YouTube video URL or video ID",
-                    }
-                },
-                "required": ["url"],
-            },
-        ),
-    ]
+    return ListToolsResult(tools=TOOLS)
 
 
-@server.call_tool()
-async def handle_call_tool(name: str, arguments: dict):
-    """Handle tool calls."""
+async def handle_call_tool(
+    ctx: ServerRequestContext, params: CallToolRequestParams
+) -> CallToolResult:
+    """Dispatch a tool call to its implementation."""
+    # The SDK does not validate arguments against input_schema, and a call
+    # may omit them entirely; each tool reports its own missing fields.
+    arguments = params.arguments or {}
 
-    if name == "get_transcript":
-        return await get_transcript(arguments)
-    elif name == "list_transcripts":
-        return await list_transcripts(arguments)
+    if params.name == "get_transcript":
+        content = await get_transcript(arguments)
+    elif params.name == "list_transcripts":
+        content = await list_transcripts(arguments)
     else:
-        raise ValueError(f"Unknown tool: {name}")
+        raise MCPError(INVALID_PARAMS, f"Unknown tool: {params.name}")
+
+    return CallToolResult(content=content)
+
+
+server = Server(
+    "youtube-transcript-reliable",
+    version=__version__,
+    on_list_tools=handle_list_tools,
+    on_call_tool=handle_call_tool,
+)
 
 
 async def get_transcript(arguments: Dict[str, Any]):

@@ -112,7 +112,7 @@ list_transcripts({
 
 ### Dependencies
 - `youtube-transcript-api==1.2.2` - Proven transcript extraction
-- `mcp==1.1.2` - Model Context Protocol framework  
+- `mcp>=2.3.0,<3` - Model Context Protocol framework  
 - `pydantic==2.8.2` - Data validation and serialization
 
 ## Success Metrics
