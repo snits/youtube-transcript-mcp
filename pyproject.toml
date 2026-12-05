@@ -47,3 +47,10 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# Resolve from PyPI ahead of any index in a contributor's user-level uv
+# config. uv appends user-level indexes after project ones, so without
+# this a private mirror there takes priority and its URLs land in uv.lock.
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
