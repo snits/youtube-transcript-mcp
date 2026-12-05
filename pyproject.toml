@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "youtube-transcript-mcp"
-version = "0.3.1"
+version = "0.4.0"
 description = "A reliable Model Context Protocol server for extracting YouTube video transcripts"
 authors = [{name = "Jerry Snitselaar", email = "dev@snitselaar.org"}]
 license = {text = "MIT"}
